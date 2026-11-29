@@ -160,7 +160,11 @@
             js-await $ set-renderer! $ current-tab
             render-loop!
             listenShaderError $ fn (err)
-              if (non-nil? err) (hud! |error err)
+              hint-fn $ Fn (JsNullish String) (-> Unit) (:features :js-ffi)
+              if
+                not $ js-nullish? err
+                hud! |error err
+              , &unit
             println "|App started."
           :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
@@ -222,7 +226,7 @@
           :schema $ quote $ Fn Tag (-> JsObject) (:features :io :js-ffi)
         'reload! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn reload! () (hint-fn Async)
-            if (nil? build-errors)
+            if (js-nullish? build-errors)
               do (remove-watch! *reel :changes) (clear-cache!)
                 add-watch! *reel :changes $ fn (reel prev) (render-app!)
                 reset! *reel $ typed/refresh updater @*reel schema/store

@@ -128,7 +128,7 @@ export let loadGamepadControl = () => {
   });
 };
 
-export let listenShaderError = (f: (s: string) => void) => {
+export let listenShaderError = (f: (s: string | null) => void) => {
   registerShaderResult((e, code, delta) => {
     if (e.messages.length) {
       console.error(e);

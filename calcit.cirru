@@ -143,10 +143,10 @@
           :schema $ quote $ Fn (-> respo.dom/DomElement) (:features :js-ffi)
         'main! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn main! () (hint-fn Async)
-            js-await $ setupInitials $ get-canvas
-            set! js/window.skipComputing config/skip-rendering?
+            calcit.js/js-await $ setupInitials $ get-canvas
+            calcit.js/set! js/window.skipComputing config/skip-rendering?
             println "|Running mode:" $ if config/dev? |dev |release
-            if config/dev? $ load-console-formatter!
+            if config/dev? $ calcit.js/load-console-formatter!
             render-app!
             add-watch! *reel :changes $ fn (reel prev) (render-app!)
             listen-devtools! |k on-control!
@@ -157,7 +157,7 @@
               (raw (js/localStorage.getItem (:storage-key config/site)))
               when (non-nil? raw)
                 dispatch! $ schema/AppOp :hydrate-storage $ decode-map-as (parse-cirru-edn raw) schema/Store
-            js-await $ set-renderer! $ current-tab
+            calcit.js/js-await $ set-renderer! $ current-tab
             render-loop!
             listenShaderError $ fn (err)
               hint-fn $ Fn (JsNullish String) (-> Unit) (:features :js-ffi)
@@ -271,7 +271,7 @@
                 renderer $ contract/expect-function |renderer raw
               fn (tick skip?)
                 hint-fn $ Fn Number Bool (-> Unit) (:features :js-ffi)
-                js/Reflect.apply renderer js/undefined $ to-js-data $ [] tick skip?
+                js/Reflect.apply renderer js/undefined $ calcit.js/to-js-data $ [] tick skip?
                 , &unit
           :examples $ []
           :schema $ quote $ Fn Input
@@ -281,7 +281,7 @@
         'set-renderer! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn set-renderer! (name) (hint-fn Async)
             let
-                renderer $ js-await $ pick-renderer name
+                renderer $ calcit.js/js-await $ pick-renderer name
               when
                 = name $ current-tab
                 reset! *instance-renderer $ Some $ renderer-callback renderer

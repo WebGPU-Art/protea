@@ -40,7 +40,7 @@
       :defs $ {}
         'default-tab $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def default-tab
-            turn-tag $ .unwrap-or (get-env |tab) |rule1001
+            to-tag $ .unwrap-or (get-env |tab) |rule1001
           :examples $ []
           :schema $ quote Tag
         'dev? $ %{} 'CodeEntry (:doc |)
@@ -85,8 +85,7 @@
         '*instance-renderer $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *instance-renderer None
           :examples $ []
-          :schema $ quote $ Ref
-            Option $ Fn Number Bool (-> Unit) (:features :js-ffi)
+          :schema $ quote $ Ref (Option JsObject)
         '*reel $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *reel (typed/new-reel schema/store)
           :examples $ []
@@ -128,9 +127,9 @@
           :examples $ []
           :schema $ quote $ Fn schema/ViewOp (-> Unit) (:features :io :state)
         'frame-interval $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ def frame-interval (contract/expect-number |frame-interval js-config/interval)
+          :code $ quote $ defn frame-interval () (contract/expect-number |frame-interval js-config/interval)
           :examples $ []
-          :schema $ quote Number
+          :schema $ quote $ Fn (-> Number) (:features :js-ffi)
         'get-canvas $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn get-canvas ()
             .unwrap $ browser/query-selector |canvas
@@ -141,29 +140,35 @@
             dom/narrow-element $ .unwrap $ browser/query-selector |.app
           :examples $ []
           :schema $ quote $ Fn (-> respo.dom/DomElement) (:features :js-ffi)
+        'listen-shader-error! $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn listen-shader-error! (cb)
+            let
+                f $ js-cast listenShaderError $ Fn
+                  Fn (JsNullish String) (-> Unit) (:features :io :js-ffi)
+                  -> Unit
+              f cb
+            , &unit
+          :examples $ []
+          :schema $ quote $ Fn
+            Fn (JsNullish String) (-> Unit) (:features :io :js-ffi)
+            -> Unit
+            :features :io :js-ffi
         'main! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn main! () (hint-fn Async)
-            calcit.js/js-await $ setupInitials $ get-canvas
+            calcit.js/js-await $ setup-initials! $ get-canvas
             calcit.js/set! js/window.skipComputing config/skip-rendering?
             println "|Running mode:" $ if config/dev? |dev |release
             if config/dev? $ calcit.js/load-console-formatter!
             render-app!
             add-watch! *reel :changes $ fn (reel prev) (render-app!)
             listen-devtools! |k on-control!
-            ; js/window.addEventListener |beforeunload $ fn (event) (persist-storage!)
-            ; js/window.addEventListener |visibilitychange $ fn (event)
-              if (= |hidden js/document.visibilityState) (persist-storage!)
-            ; let
-              (raw (js/localStorage.getItem (:storage-key config/site)))
-              when (non-nil? raw)
-                dispatch! $ schema/AppOp :hydrate-storage $ decode-map-as (parse-cirru-edn raw) schema/Store
             calcit.js/js-await $ set-renderer! $ current-tab
             render-loop!
-            listenShaderError $ fn (err)
-              hint-fn $ Fn (JsNullish String) (-> Unit) (:features :js-ffi)
+            listen-shader-error! $ fn (err)
+              hint-fn $ Fn (JsNullish String) (-> Unit) (:features :io :js-ffi)
               if
                 not $ js-nullish? err
-                hud! |error err
+                show-hud! |error $ contract/expect-string |shader-error err
               , &unit
             println "|App started."
           :examples $ []
@@ -231,8 +236,8 @@
                 add-watch! *reel :changes $ fn (reel prev) (render-app!)
                 reset! *reel $ typed/refresh updater @*reel schema/store
                 set-renderer! $ current-tab
-                hud! |ok~ |Ok
-              hud! |error build-errors
+                show-hud! |ok~ |Ok
+              show-hud-js! |error build-errors
             , &unit
           :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
@@ -245,22 +250,24 @@
           :schema $ quote $ Fn (-> Unit) (:features :io :state)
         'render-loop! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn render-loop! ()
-            if (&< frame-interval 10)
-              do
-                browser/request-animation-frame! $ fn (_t) (render-loop!)
-                swap! *t inc
-                let
-                    render! $ .unwrap @*instance-renderer
-                  render! @*t $ contract/expect-bool |skip-computing js/window.skipComputing
-              browser/set-timeout!
-                fn ()
+            let
+                interval $ frame-interval
+              if (&< interval 10)
+                do
                   browser/request-animation-frame! $ fn (_t) (render-loop!)
                   swap! *t inc
                   let
-                      render! $ .unwrap @*instance-renderer
+                      render! $ renderer-callback $ .unwrap @*instance-renderer
                     render! @*t $ contract/expect-bool |skip-computing js/window.skipComputing
-                  , &unit
-                , frame-interval
+                browser/set-timeout!
+                  fn ()
+                    browser/request-animation-frame! $ fn (_t) (render-loop!)
+                    swap! *t inc
+                    let
+                        render! $ renderer-callback $ .unwrap @*instance-renderer
+                      render! @*t $ contract/expect-bool |skip-computing js/window.skipComputing
+                    , &unit
+                  , interval
             , &unit
           :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :js-ffi :state)
@@ -284,10 +291,33 @@
                 renderer $ calcit.js/js-await $ pick-renderer name
               when
                 = name $ current-tab
-                reset! *instance-renderer $ Some $ renderer-callback renderer
+                reset! *instance-renderer $ Some $ contract/expect-function |renderer renderer
             , &unit
           :examples $ []
           :schema $ quote $ Fn Tag (-> Unit) (:features :io :js-ffi :state)
+        'setup-initials! $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn setup-initials! (canvas)
+            let
+                f $ js-cast setupInitials $ Fn browser/DomElementHost (-> JsObject)
+              f canvas
+          :examples $ []
+          :schema $ quote $ Fn browser/DomElementHost (-> JsObject) (:features :io :js-ffi)
+        'show-hud! $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn show-hud! (kind message)
+            let
+                f $ js-cast hud! $ Fn String String (-> Unit)
+              f kind message
+            , &unit
+          :examples $ []
+          :schema $ quote $ Fn String String (-> Unit) (:features :io :js-ffi)
+        'show-hud-js! $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn show-hud-js! (kind payload)
+            let
+                f $ js-cast hud! $ Fn String JsObject (-> Unit)
+              f kind payload
+            , &unit
+          :examples $ []
+          :schema $ quote $ Fn String JsObject (-> Unit) (:features :io :js-ffi)
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.main
           :require

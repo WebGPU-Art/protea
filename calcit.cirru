@@ -105,6 +105,7 @@
             let
                 previous-tab $ current-tab
               reset! *reel $ typed/record-op updater @*reel op (generate-id!) (shared/now-ms)
+              render-app!
               match op
                 (:tab _)
                   set-renderer! $ current-tab
@@ -154,18 +155,17 @@
             -> Unit
             :features :io :js-ffi
         'main! $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn main! () (hint-fn Async)
+          :code $ quote $ defn main! () (fn-type Async)
             calcit.js/js-await $ setup-initials! $ get-canvas
             calcit.js/set! js/window.skipComputing config/skip-rendering?
             println "|Running mode:" $ if config/dev? |dev |release
             if config/dev? $ calcit.js/load-console-formatter!
             render-app!
-            add-watch! *reel :changes $ fn (reel prev) (render-app!)
             listen-devtools! |k on-control!
             calcit.js/js-await $ set-renderer! $ current-tab
             render-loop!
             listen-shader-error! $ fn (err)
-              hint-fn $ Fn (JsNullish String) (-> Unit) (:features :io :js-ffi)
+              fn-type $ Fn (JsNullish String) (-> Unit) (:features :io :js-ffi)
               if
                 not $ js-nullish? err
                 show-hud! |error $ contract/expect-string |shader-error err
@@ -178,12 +178,13 @@
             let
                 previous-tab $ current-tab
               reset! *reel $ typed/apply-control updater @*reel control
+              render-app!
               when
                 not= previous-tab $ current-tab
                 set-renderer! $ current-tab
             , &unit
           :examples $ []
-          :schema $ quote $ Fn typed/Control (-> Unit) (:features :io :state)
+          :schema $ quote $ Fn typed/Control (-> Unit) (:features :io :js-ffi :state)
         'persist-storage! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn persist-storage! ()
             println |Saved_at $ shared/date-now-snapshot
@@ -230,11 +231,11 @@
           :examples $ []
           :schema $ quote $ Fn Tag (-> JsObject) (:features :io :js-ffi)
         'reload! $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn reload! () (hint-fn Async)
+          :code $ quote $ defn reload! () (fn-type Async)
             if (js-nullish? build-errors)
-              do (remove-watch! *reel :changes) (clear-cache!)
-                add-watch! *reel :changes $ fn (reel prev) (render-app!)
+              do (clear-cache!)
                 reset! *reel $ typed/refresh updater @*reel schema/store
+                render-app!
                 set-renderer! $ current-tab
                 show-hud! |ok~ |Ok
               show-hud-js! |error build-errors
@@ -277,7 +278,7 @@
             let
                 renderer $ contract/expect-function |renderer raw
               fn (tick skip?)
-                hint-fn $ Fn Number Bool (-> Unit) (:features :js-ffi)
+                fn-type $ Fn Number Bool (-> Unit) (:features :js-ffi)
                 js/Reflect.apply renderer js/undefined $ calcit.js/to-js-data $ [] tick skip?
                 , &unit
           :examples $ []
@@ -286,7 +287,7 @@
             :generics Input
             :features :js-ffi
         'set-renderer! $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn set-renderer! (name) (hint-fn Async)
+          :code $ quote $ defn set-renderer! (name) (fn-type Async)
             let
                 renderer $ calcit.js/js-await $ pick-renderer name
               when
